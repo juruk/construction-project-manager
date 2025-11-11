@@ -394,8 +394,6 @@
         //   - Contents: Read and Write (required to read/write construction-data.json)
         //   - Metadata: Read (required for basic repository access)
         // Account permissions: None required
-        // Replace 'your_github_token_here' with your actual token:
-        const GITHUB_TOKEN = 'your_github_token_here';
         const DATA_FILE_PATH = 'construction-data.json';
 
         // Data storage
@@ -419,14 +417,10 @@
             baseUrl: 'https://api.github.com',
             
             async request(method, path, body = null) {
-                if (!GITHUB_TOKEN || GITHUB_TOKEN === 'your_github_token_here') {
-                    throw new Error('GitHub token not configured');
-                }
-
+              
                 const response = await fetch(`${this.baseUrl}${path}`, {
                     method,
                     headers: {
-                        'Authorization': `Bearer ${GITHUB_TOKEN}`,
                         'Accept': 'application/vnd.github+json',
                         'Content-Type': 'application/json'
                     },
@@ -494,7 +488,7 @@
             },
 
             async saveToGitHub() {
-                if (!syncState.isOnline || GITHUB_TOKEN === 'your_github_token_here') {
+             
                     return false;
                 }
 
@@ -522,7 +516,7 @@
             },
 
             async loadFromGitHub() {
-                if (!syncState.isOnline || GITHUB_TOKEN === 'your_github_token_here') {
+             
                     return null;
                 }
 
@@ -606,10 +600,7 @@
                 return;
             }
 
-            if (GITHUB_TOKEN === 'your_github_token_here') {
-                showNotification('GitHub token not configured. Please configure your Fine-grained Personal Access Token with Contents (Read & Write) and Metadata (Read) permissions.', 'error');
-                return;
-            }
+           
 
             // Try to load from GitHub first, then save current data
             const githubData = await storage.loadFromGitHub();
@@ -1075,9 +1066,7 @@
             let loadedData = null;
             
             // Try GitHub first
-            if (syncState.isOnline && GITHUB_TOKEN !== 'your_github_token_here') {
-                loadedData = await storage.loadFromGitHub();
-            }
+			
             
             // Fallback to localStorage
             if (!loadedData) {
@@ -1093,7 +1082,7 @@
             } else {
                 loadSampleData();
                 storage.saveToLocalStorage();
-                if (syncState.isOnline && GITHUB_TOKEN !== 'your_github_token_here') {
+              
                     await storage.saveToGitHub();
                 }
             }
@@ -1102,7 +1091,7 @@
             updateDashboard();
 
             // Show token configuration message if needed
-            if (GITHUB_TOKEN === 'your_github_token_here') {
+           
                 setTimeout(() => {
                     showNotification('Configure your GitHub Fine-grained Personal Access Token with Contents (Read & Write) and Metadata (Read) permissions to enable sync', 'info');
                 }, 2000);
@@ -1120,5 +1109,107 @@
         // Initialize when page loads
         document.addEventListener('DOMContentLoaded', init);
     </script>
+	
+	
+	<!-- Копчиња за рачен Save/Refresh (додај ако ги немаш) -->
+<div style="margin: 16px 0;">
+  <button id="btnRefresh">Refresh (Load from GitHub)</button>
+  <button id="btnSave" disabled>Save (GitHub)</button>
+</div>
+
+<!-- Вметни го helper-от после твојот script.js -->
+<script src="githubSync.js"></script>
+<script>
+  // Пример wiring (адаптирај за твојата структура на податоци/формулари)
+  let state = { projects: [], architects: [], contractors: [] };
+  let dirty = false;
+
+  function markDirty() {
+    dirty = true;
+    document.getElementById('btnSave').disabled = false;
+  }
+
+  async function bootLoad() {
+    const data = await window.GitHubSync.loadData();
+    state.projects = data.projects || [];
+    state.architects = data.architects || [];
+    state.contractors = data.contractors || [];
+    // TODO: тука рендерирај ја UI состојбата според твојот script.js
+    console.log("Loaded from GitHub:", state);
+    dirty = false;
+    document.getElementById('btnSave').disabled = true;
+  }
+
+  async function doSave() {
+    const bundle = {
+      projects: state.projects,
+      architects: state.architects,
+      contractors: state.contractors,
+      exportDate: new Date().toISOString()
+    };
+    await window.GitHubSync.saveData(bundle);
+    // по Submit на Issue + Action → ќе се комитира; користи Refresh за да повлечеш ново
+    dirty = false;
+    document.getElementById('btnSave').disabled = true;
+  }
+
+  document.getElementById('btnRefresh').addEventListener('click', bootLoad);
+  document.getElementById('btnSave').addEventListener('click', doSave);
+
+  // Авто-boot при вчитување
+  document.addEventListener('DOMContentLoaded', bootLoad);
+
+  // Пример: кога корисник менува поле, повикај markDirty()
+  // document.querySelector('#someInput').addEventListener('input', markDirty);
+</script>
+
+
+<div style="margin: 16px 0;">
+  <button id="btnRefresh">Refresh (Load from GitHub)</button>
+  <button id="btnSave" disabled>Save (GitHub)</button>
+</div>
+
+<script src="githubSync.js"></script>
+<script>
+  // Минимално жичење; прилагоди на твојот постоечки state/рендер
+  let state = { projects: [], architects: [], contractors: [] };
+  let dirty = false;
+
+  function markDirty() {
+    dirty = true;
+    document.getElementById('btnSave').disabled = false;
+  }
+
+  async function bootLoad() {
+    const data = await window.GitHubSync.loadData();
+    state.projects = data.projects || [];
+    state.architects = data.architects || [];
+    state.contractors = data.contractors || [];
+    // TODO: овде повикај твој постоечки рендер (form/list reload)
+    dirty = false;
+    document.getElementById('btnSave').disabled = true;
+  }
+
+  async function doSave() {
+    const bundle = {
+      projects: state.projects,
+      architects: state.architects,
+      contractors: state.contractors,
+      exportDate: new Date().toISOString()
+    };
+    await window.GitHubSync.saveData(bundle); // отвора Issue → Submit → Action commit
+    dirty = false;
+    document.getElementById('btnSave').disabled = true;
+  }
+
+  document.getElementById('btnRefresh').addEventListener('click', bootLoad);
+  document.getElementById('btnSave').addEventListener('click', doSave);
+  document.addEventListener('DOMContentLoaded', bootLoad);
+
+  // Пример: каде и да менуваш податок, повикај markDirty()
+  // document.querySelector('#someInput').addEventListener('input', markDirty);
+</script>
+
+
 </body>
 </html>

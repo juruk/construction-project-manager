@@ -6,78 +6,75 @@ A construction project management web application with GitHub data synchronizati
 
 - **Project Management**: Add, edit, delete construction projects  
 - **Team Management**: Manage architects, supervisors, and contractors
-- **GitHub Sync**: Automatic data synchronization with GitHub repository
+- **GitHub Sync (no frontend secrets)**: Sync via GitHub Issues → GitHub Actions → commit to repo
 - **Offline Support**: Works offline with localStorage backup
 - **Cross-Device**: Data syncs across devices and browser sessions
 - **Real-time Status**: Visual sync status indicator
 
 ## Setup Instructions
 
-### 1. GitHub Token Configuration (2025 Fine-grained Personal Access Token)
+### 1) GitHub-only Sync (no PAT in the frontend)
 
-To enable GitHub synchronization, you need to create a Fine-grained Personal Access Token with specific permissions:
+This project uses a **no-secrets** architecture:
+- The app’s **Save (GitHub)** opens a pre-filled **Issue** (label `data-update`) containing your data as JSON.
+- A **GitHub Action** listens for such Issues and commits the JSON to `data/store.json` in this repo.
+- The app **loads** data from `data/store.json` (raw GitHub). No Personal Access Token (PAT) is embedded in the browser.
 
-#### Step-by-Step Token Creation:
+**Steps:**
+1. **Create a label** in this repo (one-time):  
+   Go to **Issues → Labels → New label** → Name: `data-update`.
 
-1. Go to **GitHub Settings** > **Developer Settings** > **Personal Access Tokens** > **Fine-grained tokens**
-2. Click **"Generate new token"**
-3. Fill in the token details:
-   - **Token name**: Construction App Token (or any descriptive name)
-   - **Expiration**: Set your preferred expiration (90 days recommended)
-   - **Resource owner**: Select your account or organization
-   - **Repository access**: Select "Selected repositories" and choose your target repository
-
-#### Required Permissions:
-
-**Repository permissions** (select these EXACT permissions):
-- ✅ **Contents**: **Read and Write** - *Required to read and write the construction-data.json file*
-- ✅ **Metadata**: **Read** - *Required for basic repository information access*
-
-**Account permissions**: *None required*
-
-4. Click **"Generate token"**
-5. **Copy the token immediately** (you won't be able to see it again)
-
-#### Configure the Token:
-
-1. Edit the `index.html` file in your repository
-2. Find this line:
-   ```javascript
-   const GITHUB_TOKEN = 'your_github_token_here';
+2. **Ensure the workflow exists** (path):  
    ```
-3. Replace `'your_github_token_here'` with your actual token:
-   ```javascript
-   const GITHUB_TOKEN = 'github_pat_11ABC...XYZ';  // Your actual token
+   .github/workflows/data_sync.yml
+   ```
+   The workflow should:
+   - Trigger on `issues` with label `data-update`
+   - Parse the JSON block from the Issue body
+   - Write it to `data/store.json`
+   - Commit the change via `github-actions[bot]`
+   - Comment success and close the Issue
+
+3. **Seed initial data** (optional but recommended):  
+   Create `data/store.json` with the following structure:
+   ```json
+   {
+     "projects": [],
+     "architects": [],
+     "contractors": []
+   }
    ```
 
-⚠️ **Security Note**: This token will be visible in your repository. Only use repositories you trust and consider the token's scope carefully.
+4. **Use the app**:
+   - **Refresh** to load the latest data from `data/store.json`
+   - Make edits in the UI
+   - Click **Save (GitHub)** → a new browser tab opens with the pre-filled Issue
+   - Click **Submit new issue**
+   - Wait for the Action to finish (usually <1 min)
+   - Click **Refresh** in the app to load the updated data
 
-### 2. Repository Setup
+> Tip: This flow requires that collaborators have permission to open Issues in the repository.
 
-The application automatically creates a `construction-data.json` file in your repository to store data.
+### 2) Access the Application
 
-### 3. Access the Application
-
-Visit: https://juruk.github.io/construction-project-manager/
+Production (GitHub Pages):  
+**https://juruk.github.io/construction-project-manager/**
 
 ## How It Works
 
 ### Data Storage Priority
-1. **GitHub** (primary) - Data synced across all devices
-2. **localStorage** (backup) - Offline storage and fallback
-3. **Sample data** (initial) - Pre-populated example data
+1. **GitHub repo file `data/store.json`** — source of truth shared by all users
+2. **localStorage** — offline cache & fallback
 
-### Sync Features
-- **Auto-sync**: Automatically saves to GitHub when online
-- **Manual sync**: Click the sync button to force synchronization
-- **Conflict resolution**: GitHub data takes priority over local changes
+### Sync Flow
+- **Manual save**: The app opens a GitHub Issue (label `data-update`) with a JSON code block
+- **GitHub Action**: Commits that JSON to `data/store.json`
+- **Refresh**: The app fetches from raw GitHub and updates the UI
 - **Status indicator**: Shows sync status (Synced, Syncing, Error, Offline)
-- **Notifications**: Real-time feedback on sync operations
 
 ### Offline Support
-- **Full functionality**: All CRUD operations work offline
-- **localStorage backup**: Data persists locally when GitHub is unavailable  
-- **Auto-reconnect**: Resumes sync when connection is restored
+- **Full functionality**: CRUD works offline (local state/localStorage)
+- **Auto-reconnect**: When back online, use **Save (GitHub)** + **Refresh**
 - **Visual feedback**: Clear indication of offline/online status
 
 ## Usage
@@ -85,59 +82,42 @@ Visit: https://juruk.github.io/construction-project-manager/
 1. **Add Items**: Use the "Add" buttons to create new projects, architects, etc.
 2. **Edit/Delete**: Use card buttons to modify or remove items
 3. **View Dashboard**: See overview statistics of all data
-4. **Monitor Sync**: Check sync status in the top-right corner
-5. **Manual Sync**: Click "Sync" button to force synchronization
+4. **Save (GitHub)**: Opens the Issue to persist data into the repo
+5. **Refresh**: Loads the newly committed data from `data/store.json`
 
 ## Technical Details
 
 - **Frontend**: Pure HTML, CSS, JavaScript
-- **Storage**: GitHub Contents API + localStorage fallback
-- **Authentication**: Fine-grained Personal Access Token
-- **Sync**: REST API calls to GitHub Contents API
-- **Offline**: Service worker-free offline functionality
+- **Storage**: `data/store.json` in the GitHub repo (primary) + localStorage fallback
+- **Authentication in frontend**: **None** — no PAT embedded in client code
+- **Write path**: GitHub Issues (label `data-update`) → GitHub Actions → commit to `data/store.json`
 - **Responsive**: Works on desktop and mobile devices
-
-## GitHub Token Permissions Explained
-
-### Why These Specific Permissions?
-
-**Contents (Read and Write)**:
-- **Read**: Load existing construction-data.json from your repository
-- **Write**: Save updated data back to construction-data.json
-- **File Management**: Create the data file if it doesn't exist
-
-**Metadata (Read)**:
-- **Repository Info**: Access basic repository information
-- **API Compatibility**: Required for GitHub Contents API access
-
-### What These Permissions DON'T Allow:
-- Cannot access other repositories
-- Cannot modify repository settings
-- Cannot access organization data
-- Cannot manage repository permissions
-- Cannot access sensitive account information
 
 ## Troubleshooting
 
 ### Sync Issues
-- **Token Error**: Verify token has Contents (Read & Write) and Metadata (Read) permissions
-- **403 Forbidden**: Check if token is properly configured and has access to the repository
-- **Network Error**: Confirm internet connectivity
-- **Repository Access**: Ensure the repository exists and token has access to it
+- **Issue not triggering the Action**: Ensure the Issue has label **`data-update`**.
+- **Action fails to parse data**: Make sure the Issue body contains a fenced code block:
+  
+````
+```json
+{ ... valid JSON ... }
+```
+````
 
-### Token Permission Issues
-If you see sync errors:
-1. Go to GitHub Settings > Personal Access Tokens > Fine-grained tokens
-2. Find your token and click "Edit"
-3. Verify the repository is selected under "Repository access"
-4. Confirm **Contents** is set to **Read and write**
-5. Confirm **Metadata** is set to **Read**
-6. Save changes and try syncing again
+- **No changes committed**: Verify `data_sync.yml` exists and the workflow has `contents: write` permission.
+- **Refresh not showing updates**: Wait for the Action to complete, then click **Refresh**.
 
 ### Data Recovery
-- Data is always backed up in localStorage
-- GitHub repository contains full data history
-- Use manual sync to resolve conflicts
-- Check browser console for detailed error messages
+- **localStorage**: The browser keeps a local copy if you edited while offline
+- **Git history**: The repo contains historical versions of `data/store.json`
+- **Manual merge**: If needed, you can manually edit `data/store.json` via PR
 
-Built with reliability and simplicity in mind for construction project management.
+## Security
+
+- **No PAT in frontend**. All write operations happen server-side via GitHub Actions.
+- Users need GitHub access to open Issues in this repository; Actions perform the commit as `github-actions[bot]`.
+
+---
+
+*Built with reliability and simplicity in mind for construction project management.*
